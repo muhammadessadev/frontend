@@ -1,75 +1,171 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { IP_ADDRESS } from '@/constants/endpoint';
 
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+export default function IndexScreen() {
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [userName, setUserName] = useState('');
+  const router = useRouter();
 
-export default function HomeScreen() {
+  // Fetch tasks for the logged-in user
+  const fetchTasks = async () => {
+    setLoading(true);
+    try {
+      const userId = await AsyncStorage.getItem('userId');
+      const name = await AsyncStorage.getItem('userName');
+      setUserName(name || '');
+      if (!userId) {
+        setTasks([]);
+        setLoading(false);
+        return;
+      }
+      const res = await fetch(`${IP_ADDRESS}/tasks/${userId}`);
+      const data = await res.json();
+      setTasks(data.tasks || []);
+    } catch (err) {
+      setTasks([]);
+    }
+    setLoading(false);
+  };
+
+  // Fetch tasks when screen is focused
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchTasks();
+    }, [])
+  );
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    <View style={styles.container}>
+      {/* Top bar */}
+      <View style={styles.topBar}>
+        <Ionicons name="menu" size={24} color="white" />
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={styles.title}>Tasks</Text>
+          {userName ? (
+            <Text style={styles.userName}>Hello, {userName}!</Text>
+          ) : null}
+        </View>
+        <Ionicons name="person-circle-outline" size={32} color="white" />
+      </View>
+
+      {/* Center illustration or tasks */}
+      <View style={styles.centerContent}>
+        {loading ? (
+          <ActivityIndicator size="large" color="#8A4DFF" />
+        ) : tasks.length === 0 ? (
+          <>
+            <Image
+              source={require('../../assets/images/what.png')}
+              style={styles.image}
+              resizeMode="contain"
+            />
+            <Text style={styles.heading}>What do you want to do today?</Text>
+            <Text style={styles.subText}>Tap + to add your tasks</Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.heading}>Your Tasks</Text>
+            <FlatList
+              data={tasks}
+              keyExtractor={item => item.id?.toString() || item.task_id?.toString() || Math.random().toString()}
+              renderItem={({ item }) => (
+                <View style={styles.taskItem}>
+                  <Text style={styles.taskTitle}>{item.title}</Text>
+                  {item.description ? (
+                    <Text style={styles.taskDesc}>{item.description}</Text>
+                  ) : null}
+                  <Text style={styles.taskMeta}>
+                    {item.due_date ? `Due: ${item.due_date}` : ''}
+                    {item.priority ? `  |  Priority: ${item.priority}` : ''}
+                  </Text>
+                </View>
+              )}
+              contentContainerStyle={{ paddingBottom: 30 }}
+            />
+          </>
+        )}
+      </View>
+
+      {/* Add Task Floating Button */}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={() => router.push('/addTask')}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="add" size={32} color="#fff" />
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: { flex: 1, backgroundColor: '#111' },
+  topBar: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    padding: 16,
+    paddingTop: 50,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  title: { fontSize: 20, color: 'white', fontWeight: 'bold' },
+  userName: { color: '#bbb', fontSize: 14, marginTop: 2 },
+  centerContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    width: '100%',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  image: { width: 200, height: 150, marginBottom: 20 },
+  heading: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: 'white',
+    textAlign: 'center',
+    marginBottom: 5,
   },
-});
+  subText: { fontSize: 14, color: '#bbb', textAlign: 'center' },
+  taskItem: {
+    backgroundColor: '#232323',
+    borderRadius: 10,
+    padding: 16,
+    marginVertical: 8,
+    width: 320,
+    alignSelf: 'center',
+  },
+  taskTitle: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginBottom: 4,
+  },
+  taskDesc: {
+    color: '#bbb',
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  taskMeta: {
+    color: '#aaa',
+    fontSize: 12,
+  },
+  fab: {
+
+    bottom: 32,
+    backgroundColor: '#8A4DFF',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf:"center",
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+   },
+  })
